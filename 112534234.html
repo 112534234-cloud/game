@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>反應速度測試</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 設定字體為 Inter，確保視覺效果一致 */
+        body {
+            font-family: 'Inter', sans-serif;
+            transition: background-color 0.5s ease;
+        }
+        /* 遊戲區域的基本樣式，佔滿螢幕，使手機上點擊更方便 */
+        #game-container {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background-color 0.2s ease-out; /* 讓顏色變化平滑 */
+        }
+        /* 按鈕 hover 效果 */
+        #start-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <!-- 遊戲容器 - 這是顏色會改變的主要區域 -->
+    <div id="game-container" class="bg-gray-200">
+        <!-- 訊息顯示區 -->
+        <div id="message-box" class="text-center p-6 sm:p-8 bg-white/90 rounded-2xl shadow-2xl backdrop-blur-sm max-w-sm w-full mx-4 border border-gray-100 transform transition-all duration-300 scale-100">
+            <h1 id="title" class="text-3xl font-extrabold text-gray-800 mb-2">反應速度挑戰</h1>
+            <p id="instruction" class="text-lg text-gray-600 mb-6">點擊下方按鈕開始遊戲。當畫面從藍色變成綠色時，立刻點擊畫面！</p>
+            <button id="start-button" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-full transition duration-150 ease-in-out shadow-lg active:scale-95">
+                開始測試
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- 核心遊戲變數 ---
+        let gameState = 'start'; // 'start', 'waiting', 'go', 'result'
+        let signalTime = 0;      // 訊號 (變綠) 出現的精確時間 (performance.now())
+        let timeoutId = null;    // 儲存 setTimeout 的 ID，用於中斷太早的點擊
+        
+        // --- 獲取 DOM 元素 ---
+        const gameContainer = document.getElementById('game-container');
+        const messageBox = document.getElementById('message-box');
+        const titleElement = document.getElementById('title');
+        const instructionElement = document.getElementById('instruction');
+        const startButton = document.getElementById('start-button');
+        
+        // 隱藏開始按鈕的輔助函數
+        const hideButton = (hidden) => {
+            startButton.style.display = hidden ? 'none' : 'block';
+        };
+
+        /**
+         * 設置遊戲進入等待狀態
+         * 顏色變為中性藍，並設置一個隨機延遲。
+         */
+        function startWaiting() {
+            // 清理舊的計時器，以防萬一
+            if (timeoutId) clearTimeout(timeoutId);
+
+            gameState = 'waiting';
+            signalTime = 0;
+
+            // 設置 UI
+            gameContainer.style.backgroundColor = '#3b82f6'; // 藍色 (blue-500)
+            titleElement.textContent = '請等待...';
+            instructionElement.textContent = '畫面變綠後立刻點擊。太早點擊會判為犯規。';
+            hideButton(true);
+
+            // 隨機生成等待時間：1500ms 到 4000ms 之間
+            const delay = Math.random() * 2500 + 1500;
+            
+            // 設定定時器，時間到後執行 signalGo
+            timeoutId = setTimeout(signalGo, delay);
+            // console.log(`等待時間: ${delay.toFixed(0)} ms`);
+        }
+
+        /**
+         * 訊號出現：畫面變綠。
+         */
+        function signalGo() {
+            // 檢查狀態是否仍為 'waiting' (防止被太早點擊中斷)
+            if (gameState !== 'waiting') return; 
+
+            gameState = 'go';
+
+            // 設置 UI 為反應模式
+            gameContainer.style.backgroundColor = '#10b981'; // 綠色 (emerald-500)
+            titleElement.textContent = '點擊！';
+            instructionElement.textContent = '反應！立刻點擊畫面！';
+            
+            // 記錄信號出現的精確時間點
+            signalTime = performance.now(); 
+        }
+
+        /**
+         * 顯示結果並重置遊戲狀態
+         * @param {string} resultText - 要顯示的結果訊息
+         * @param {string} newColor - 遊戲容器的最終背景色
+         */
+        function showResult(resultText, newColor) {
+            // 清除計時器
+            if (timeoutId) clearTimeout(timeoutId);
+
+            gameState = 'result';
+            
+            // 設置 UI 
+            gameContainer.style.backgroundColor = newColor; 
+            titleElement.textContent = resultText;
+            instructionElement.textContent = '點擊畫面任意處或下方按鈕以重新開始測試。';
+            hideButton(false);
+            startButton.textContent = '重新開始';
+            startButton.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+            startButton.classList.add('bg-gray-600', 'hover:bg-gray-700');
+        }
+
+        /**
+         * 處理玩家點擊事件
+         */
+        function handlePlayerClick(event) {
+            if (gameState === 'start' || gameState === 'result') {
+                // 狀態為 'start' 或 'result' 時，點擊開始新的回合
+                startWaiting();
+                return;
+            }
+
+            if (gameState === 'waiting') {
+                // 狀態為 'waiting' 時點擊 = 太早，犯規
+                showResult('🚨 犯規！太早了！', '#ef4444'); // 紅色 (red-500)
+                // console.error('False start detected.');
+                return;
+            }
+
+            if (gameState === 'go') {
+                // 狀態為 'go' 時點擊 = 正確反應
+                const reactTime = performance.now();
+                const reactionTime = reactTime - signalTime;
+                
+                // 計算結果並顯示
+                showResult(`✅ 您的反應時間是：${reactionTime.toFixed(2)} ms`, '#f97316'); // 橘色 (orange-500)
+                // console.log(`Reaction Time: ${reactionTime.toFixed(2)} ms`);
+                return;
+            }
+        }
+        
+        // --- 事件監聽器 ---
+
+        // 監聽主要遊戲區域的點擊事件
+        gameContainer.addEventListener('click', handlePlayerClick);
+
+        // 監聽開始按鈕的點擊事件
+        startButton.addEventListener('click', (event) => {
+            event.stopPropagation(); // 阻止事件冒泡到 gameContainer
+            handlePlayerClick(); 
+        });
+
+        // 初始設定按鈕顏色
+        startButton.classList.add('bg-blue-600', 'hover:bg-blue-700');
+
+    </script>
+</body>
+</html>
